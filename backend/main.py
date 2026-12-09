@@ -1,4 +1,5 @@
 # backend/main.py
+import asyncio
 import io
 import logging
 import os
@@ -8,10 +9,12 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).parent / ".env")
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
+from pydantic import BaseModel
 
+import auth
 import po_store
 from gemini_extract import extract_from_pdf
 from po_counter import mark_po_number_used, parse_po_number, suggest_next_po_number
@@ -22,6 +25,27 @@ log = logging.getLogger("po")
 
 app = FastAPI(title="PO Generator API")
 
+_PUBLIC_PATHS = {"/api/login"}
+
+
+@app.middleware("http")
+async def require_login(request: Request, call_next):
+    # Registered before CORS so CORS stays the outer layer and 401s still
+    # carry CORS headers the browser can read.
+    path = request.url.path
+    if (
+        auth.auth_enabled()
+        and request.method != "OPTIONS"
+        and path.startswith("/api/")
+        and path not in _PUBLIC_PATHS
+    ):
+        header = request.headers.get("authorization", "")
+        token = header[7:] if header.lower().startswith("bearer ") else request.query_params.get("token")
+        if not auth.verify_token(token):
+            return JSONResponse({"detail": "Login required"}, status_code=401)
+    return await call_next(request)
+
+
 _origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000").split(",")
 app.add_middleware(
     CORSMiddleware,
@@ -30,6 +54,20 @@ app.add_middleware(
     allow_headers=["*"],
     expose_headers=["Content-Disposition", "X-PO-Number", "X-PO-Saved"],
 )
+
+
+class LoginRequest(BaseModel):
+    password: str
+
+
+@app.post("/api/login")
+async def login(body: LoginRequest):
+    if not auth.auth_enabled():
+        return {"token": "", "auth": "disabled"}
+    if not auth.check_password(body.password):
+        await asyncio.sleep(1)  # slow down guessing
+        raise HTTPException(status_code=401, detail="Wrong password")
+    return {"token": auth.issue_token()}
 
 
 @app.get("/api/next-po-number")
