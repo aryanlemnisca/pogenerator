@@ -8,7 +8,7 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel
 
-from po_counter import peek_next_po_number
+from po_counter import suggest_next_po_number
 from po_pdf import clean, clean_contact
 from schemas import (
     FlaggableFloat,
@@ -138,7 +138,7 @@ async def extract_from_pdf(pdf_bytes: bytes) -> POPayload:
     )
 
     meta = POMeta(
-        po_number=FlaggableStr(value=peek_next_po_number(), was_found=True),
+        po_number=FlaggableStr(value=suggest_next_po_number(), was_found=True),
         date=FlaggableStr(value=today.strftime("%d %b %Y"), was_found=False),
         payment_terms=FlaggableStr(value="30 days", was_found=False),
         delivery_date=delivery_date,

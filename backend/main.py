@@ -14,7 +14,7 @@ from fastapi.responses import Response, StreamingResponse
 
 import po_store
 from gemini_extract import extract_from_pdf
-from po_counter import mark_po_number_used, parse_po_number, peek_next_po_number
+from po_counter import mark_po_number_used, parse_po_number, suggest_next_po_number
 from po_pdf import build_context, generate_po_pdf
 from schemas import POPayload
 
@@ -30,26 +30,6 @@ app.add_middleware(
     allow_headers=["*"],
     expose_headers=["Content-Disposition", "X-PO-Number", "X-PO-Saved"],
 )
-
-
-def suggest_next_po_number() -> str:
-    """Highest of the local counter, (archived POs + 1) and PO_NUMBER_FLOOR.
-
-    PO_NUMBER_FLOOR covers POs issued before the archive existed (the
-    Vercel counter is not persistent, so it would otherwise restart at 30).
-    """
-    suggestion = peek_next_po_number()
-    floor = int(os.environ.get("PO_NUMBER_FLOOR", "0") or 0)
-    if floor > (parse_po_number(suggestion) or 0):
-        suggestion = f"PO-{floor:03d}"
-    try:
-        archived = [n for n in map(parse_po_number, po_store.stored_po_slugs()) if n is not None]
-    except Exception:  # archive unreachable: fall back to the counter
-        log.exception("could not list archived POs")
-        archived = []
-    if archived and max(archived) + 1 > (parse_po_number(suggestion) or 0):
-        return f"PO-{max(archived) + 1:03d}"
-    return suggestion
 
 
 @app.get("/api/next-po-number")

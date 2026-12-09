@@ -12,6 +12,7 @@ past it. Storage, in order of preference:
    the user corrects it in the form.
 """
 import fcntl
+import logging
 import os
 import re
 import tempfile
@@ -81,3 +82,29 @@ def mark_po_number_used(po_number: str) -> None:
             f.seek(0)
             f.write(str(n + 1))
             f.truncate()
+
+
+def _archived_slugs() -> list[str]:
+    import po_store  # local import: po_store is optional for counter-only use
+
+    return po_store.stored_po_slugs()
+
+
+def suggest_next_po_number() -> str:
+    """Highest of the local counter, (archived POs + 1) and PO_NUMBER_FLOOR.
+
+    PO_NUMBER_FLOOR covers POs issued before the archive existed (the
+    Vercel counter is not persistent, so it would otherwise restart at 30).
+    """
+    suggestion = peek_next_po_number()
+    floor = int(os.environ.get("PO_NUMBER_FLOOR", "0") or 0)
+    if floor > (parse_po_number(suggestion) or 0):
+        suggestion = f"PO-{floor:03d}"
+    try:
+        archived = [n for n in map(parse_po_number, _archived_slugs()) if n is not None]
+    except Exception:  # archive unreachable: fall back to the counter
+        logging.getLogger("po").exception("could not list archived POs")
+        archived = []
+    if archived and max(archived) + 1 > (parse_po_number(suggestion) or 0):
+        return f"PO-{max(archived) + 1:03d}"
+    return suggestion
