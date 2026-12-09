@@ -178,7 +178,7 @@ export default function ReviewForm({ initialPayload, onGenerated, onBack }: Prop
                 value={m[key].value}
                 wasFound={m[key].was_found}
                 onChange={(val, found) => setMeta(key, val, found)}
-                helpText={key === "po_number" ? "Final number is assigned when the PO is generated" : undefined}
+                helpText={key === "po_number" ? "Suggested from the counter. Check it against the last PO issued." : undefined}
               />
             ))}
             {OPTIONAL_META_KEYS.map((key) => (

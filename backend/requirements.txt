@@ -1,0 +1,9 @@
+# Used by the Vercel deployment (pogenerator-api). Keep in sync with pyproject.toml.
+fastapi>=0.111.0
+python-multipart>=0.0.9
+google-genai>=0.7.0
+google-cloud-storage>=2.16.0
+python-dotenv>=1.0.0
+pydantic>=2.7.0
+reportlab>=4.2.0
+vercel>=0.13.0

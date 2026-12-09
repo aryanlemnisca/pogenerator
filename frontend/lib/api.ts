@@ -32,6 +32,37 @@ export interface GeneratedPo {
   blob: Blob;
   filename: string;
   poNumber: string;
+  /** "yes" = archived, "no" = archiving failed, "draft" = drafts are not archived */
+  saved: "yes" | "no" | "draft";
+}
+
+export interface PoSummary {
+  po_number: string;
+  slug: string;
+  filename: string;
+  vendor: string;
+  date: string;
+  reference: string;
+  total: string;
+  item_count: number;
+  prepared_by: string;
+  saved_at: string;
+}
+
+export async function listPos(): Promise<PoSummary[]> {
+  const res = await fetch(`${BASE_URL}/api/pos`, { cache: "no-store" });
+  if (!res.ok) throw new Error("Could not load saved POs");
+  return (await res.json()).pos as PoSummary[];
+}
+
+export function poPdfUrl(slug: string, download = false): string {
+  return `${BASE_URL}/api/pos/${encodeURIComponent(slug)}/pdf${download ? "?download=true" : ""}`;
+}
+
+export async function getPoPayload(slug: string): Promise<POPayload> {
+  const res = await fetch(`${BASE_URL}/api/pos/${encodeURIComponent(slug)}/payload`, { cache: "no-store" });
+  if (!res.ok) throw new Error("Could not load that PO");
+  return res.json() as Promise<POPayload>;
 }
 
 export async function generatePo(payload: POPayload): Promise<GeneratedPo> {
@@ -53,5 +84,6 @@ export async function generatePo(payload: POPayload): Promise<GeneratedPo> {
     blob: await res.blob(),
     filename: match?.[1] ?? `${poNumber}.pdf`,
     poNumber,
+    saved: (res.headers.get("X-PO-Saved") ?? "no") as GeneratedPo["saved"],
   };
 }

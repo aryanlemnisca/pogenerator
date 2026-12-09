@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import pytest
 
-from po_pdf import amount_in_words, build_context, clean_contact, format_inr, render_html
+from po_pdf import amount_in_words, build_context, clean_contact, format_inr, generate_po_pdf
 from schemas import FlaggableFloat, FlaggableStr, LineItem, PaymentMilestone, POMeta, POPayload, VendorBlock
 
 
@@ -72,10 +72,16 @@ def test_totals_and_gst_breakdown():
     assert ctx["show_discount"] is True
 
 
+def pdf_text(p: POPayload) -> str:
+    fitz = pytest.importorskip("fitz")  # pymupdf, test-only
+    with fitz.open(stream=generate_po_pdf(p), filetype="pdf") as doc:
+        return "\n".join(page.get_text() for page in doc)
+
+
 def test_discount_column_hidden_when_no_discounts():
     ctx = build_context(payload([item(disc=0)]))
     assert ctx["show_discount"] is False
-    assert "Disc." not in render_html(payload([item(disc=0)]))
+    assert "DISC." not in pdf_text(payload([item(disc=0)]))
 
 
 def test_reference_and_default_payment_card():
@@ -90,26 +96,38 @@ def test_explicit_milestones_override_payment_terms():
         PaymentMilestone(),  # blank rows from the form are ignored
     ])
     ctx = build_context(p)
-    assert len(ctx["milestones"]) == 1 and ctx["milestones"][0].label == "Advance — 50%"
+    assert len(ctx["milestones"]) == 1 and ctx["milestones"][0]["label"] == "Advance — 50%"
 
 
-def test_html_escapes_and_has_sections():
-    html = render_html(payload([item(desc="Tips <1000 µL> & racks")]))
-    assert "Tips &lt;1000 µL&gt; &amp; racks" in html
-    assert "M: null" not in html
-    for s in ("PURCHASE ORDER", "Deliver to / Bill to", "Authorised signatory", "23) Jurisdiction:"):
-        assert s in html
+def test_pdf_content_and_escaping():
+    text = pdf_text(payload([item(desc="Tips <1000 µL> & racks")]))
+    assert "Tips <1000 µL> & racks" in text
+    assert "M: null" not in text
+    for s in ("PURCHASE ORDER", "DELIVER TO / BILL TO", "Authorised signatory", "23) Jurisdiction:",
+              "PO-089  ·  Page 1 of"):
+        assert s in text
 
 
-def test_draft_badge():
-    assert 'class="draft-mark"' in render_html(payload(is_draft=True))
-    assert 'class="draft-mark"' not in render_html(payload())
+def test_draft_marking():
+    assert "DRAFT" in pdf_text(payload(is_draft=True))
+    assert "DRAFT" not in pdf_text(payload())
 
 
 @pytest.mark.parametrize("n_items", [1, 7, 30])
 def test_pdf_renders(n_items):
-    pytest.importorskip("weasyprint")
-    from po_pdf import generate_po_pdf
-
     pdf = generate_po_pdf(payload([item() for _ in range(n_items)]))
     assert pdf.startswith(b"%PDF")
+
+
+def test_counter_advances_past_submitted_number(tmp_path, monkeypatch):
+    import po_counter
+
+    monkeypatch.setattr(po_counter, "_GCS_BUCKET", None)
+    monkeypatch.setattr(po_counter, "_PRIMARY_FILE", tmp_path / "ro" / "po_counter.txt")
+    monkeypatch.setattr(po_counter, "_FALLBACK_FILE", tmp_path / "po_counter.txt")
+    assert po_counter.peek_next_po_number() == "PO-030"
+    po_counter.mark_po_number_used("PO-089")
+    assert po_counter.peek_next_po_number() == "PO-090"
+    po_counter.mark_po_number_used("PO-050")  # an older number never moves it back
+    assert po_counter.peek_next_po_number() == "PO-090"
+    assert po_counter.parse_po_number("no digits") is None

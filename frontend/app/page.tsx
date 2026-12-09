@@ -1,9 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import { POPayload } from "../lib/types";
 import UploadStep from "../components/UploadStep";
 import ReviewForm from "../components/ReviewForm";
-import type { GeneratedPo } from "../lib/api";
+import { getPoPayload, type GeneratedPo } from "../lib/api";
 
 type Stage = "upload" | "review" | "done";
 
@@ -13,13 +14,25 @@ export default function Home() {
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   const [filename, setFilename] = useState<string>("");
   const [poNumber, setPoNumber] = useState<string>("");
+  const [saved, setSaved] = useState<GeneratedPo["saved"]>("yes");
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  // "Edit / re-issue" from the All POs page links here with ?from=<PO slug>
+  useEffect(() => {
+    const slug = new URLSearchParams(window.location.search).get("from");
+    if (!slug) return;
+    getPoPayload(slug)
+      .then((p) => { setPayload(p); setStage("review"); })
+      .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : "Could not load that PO"));
+  }, []);
 
   function handleExtracted(p: POPayload) {
     setPayload(p);
     setStage("review");
   }
 
-  function handleGenerated({ blob, filename: fname, poNumber: num }: GeneratedPo) {
+  function handleGenerated({ blob, filename: fname, poNumber: num, saved: wasSaved }: GeneratedPo) {
+    setSaved(wasSaved);
     if (downloadUrl) URL.revokeObjectURL(downloadUrl);
     const url = URL.createObjectURL(blob);
     setDownloadUrl(url);
@@ -34,6 +47,9 @@ export default function Home() {
 
   return (
     <main className="min-h-screen bg-gray-50">
+      {loadError && stage === "upload" && (
+        <p className="mx-auto mt-4 max-w-xl rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">⚠ {loadError}</p>
+      )}
       {stage === "upload" && <UploadStep onExtracted={handleExtracted} />}
       {stage === "review" && payload && (
         <ReviewForm
@@ -53,6 +69,17 @@ export default function Home() {
             <div className="text-center">
               <h2 className="text-lg font-semibold text-gray-900">{poNumber} generated</h2>
               <p className="mt-1 text-sm text-gray-500">{filename} downloaded automatically.</p>
+              {saved === "yes" && (
+                <p className="mt-2 text-sm text-green-700">
+                  Saved to <Link href="/pos" className="underline">All POs</Link>.
+                </p>
+              )}
+              {saved === "no" && (
+                <p className="mt-2 text-sm text-red-700">
+                  ⚠ Could not save it to All POs. Keep the downloaded file, or generate it again.
+                </p>
+              )}
+              {saved === "draft" && <p className="mt-2 text-sm text-gray-500">Drafts are not saved to All POs.</p>}
             </div>
             <a
               href={downloadUrl ?? "#"}

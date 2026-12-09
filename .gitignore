@@ -8,3 +8,5 @@ backend/po_generator_backend.egg-info/
 node_modules/
 .DS_Store
 L.png
+.vercel
+backend/data/pos/
