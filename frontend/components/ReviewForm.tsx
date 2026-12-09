@@ -4,6 +4,7 @@ import { PaymentMilestone, POPayload } from "../lib/types";
 import type { GeneratedPo } from "../lib/api";
 import FieldWithFlag from "./FieldWithFlag";
 import ItemsTable from "./ItemsTable";
+import { PoDocumentSkeleton } from "./Skeleton";
 
 interface Props {
   initialPayload: POPayload;
@@ -37,15 +38,6 @@ const META_LABELS: Record<MetaKey, string> = {
 
 const inputCls =
   "w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-sky-400";
-
-function Spinner() {
-  return (
-    <svg className="animate-spin h-4 w-4 text-white inline-block mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-    </svg>
-  );
-}
 
 export default function ReviewForm({ initialPayload, onGenerated, onBack }: Props) {
   const [payload, setPayload] = useState<POPayload>(initialPayload);
@@ -125,6 +117,17 @@ export default function ReviewForm({ initialPayload, onGenerated, onBack }: Prop
 
   return (
     <div className="min-h-screen bg-gray-50">
+      {loading && (
+        <div role="status" aria-live="polite"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/30 backdrop-blur-[2px] px-4">
+          <div className="flex w-full max-w-sm flex-col items-center gap-4">
+            <PoDocumentSkeleton />
+            <p className="rounded-full bg-white px-4 py-1.5 text-sm font-medium text-gray-700 shadow">
+              Generating {payload.is_draft ? "draft " : ""}{payload.meta.po_number.value || "PO"}…
+            </p>
+          </div>
+        </div>
+      )}
       {/* Sticky top bar */}
       <div className="sticky top-0 z-10 bg-white border-b border-gray-200 shadow-sm">
         <div className="mx-auto max-w-5xl px-4 py-3 flex items-center justify-between">
@@ -158,7 +161,6 @@ export default function ReviewForm({ initialPayload, onGenerated, onBack }: Prop
                   : "bg-sky-500 hover:bg-sky-600 shadow-sm active:scale-95",
               ].join(" ")}
             >
-              {loading && <Spinner />}
               {loading ? "Generating…" : payload.is_draft ? "Generate Draft" : "Generate PO"}
             </button>
           </div>
@@ -309,7 +311,6 @@ export default function ReviewForm({ initialPayload, onGenerated, onBack }: Prop
                 : "bg-sky-500 hover:bg-sky-600 shadow-sm hover:shadow-md active:scale-95",
             ].join(" ")}
           >
-            {loading && <Spinner />}
             {loading ? "Generating…" : payload.is_draft ? "Generate Draft" : "Generate PO"}
           </button>
         </div>

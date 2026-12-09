@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { POPayload } from "../lib/types";
 import UploadStep from "../components/UploadStep";
 import ReviewForm from "../components/ReviewForm";
+import { ReviewFormSkeleton } from "../components/Skeleton";
 import { getPoPayload, type GeneratedPo } from "../lib/api";
 
 type Stage = "upload" | "review" | "done";
@@ -16,15 +17,20 @@ export default function Home() {
   const [poNumber, setPoNumber] = useState<string>("");
   const [saved, setSaved] = useState<GeneratedPo["saved"]>("yes");
   const [loadError, setLoadError] = useState<string | null>(null);
-
   // "Edit / re-issue" from the All POs page links here with ?from=<PO slug>
+  const fromSlug = useSyncExternalStore(
+    () => () => {},
+    () => new URLSearchParams(window.location.search).get("from"),
+    () => null,
+  );
+  const loadingSaved = Boolean(fromSlug) && payload === null && loadError === null;
+
   useEffect(() => {
-    const slug = new URLSearchParams(window.location.search).get("from");
-    if (!slug) return;
-    getPoPayload(slug)
+    if (!fromSlug) return;
+    getPoPayload(fromSlug)
       .then((p) => { setPayload(p); setStage("review"); })
       .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : "Could not load that PO"));
-  }, []);
+  }, [fromSlug]);
 
   function handleExtracted(p: POPayload) {
     setPayload(p);
@@ -50,7 +56,8 @@ export default function Home() {
       {loadError && stage === "upload" && (
         <p className="mx-auto mt-4 max-w-xl rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">⚠ {loadError}</p>
       )}
-      {stage === "upload" && <UploadStep onExtracted={handleExtracted} />}
+      {stage === "upload" && loadingSaved && <ReviewFormSkeleton />}
+      {stage === "upload" && !loadingSaved && <UploadStep onExtracted={handleExtracted} />}
       {stage === "review" && payload && (
         <ReviewForm
           initialPayload={payload}
@@ -91,6 +98,7 @@ export default function Home() {
             <button
               onClick={() => {
                 if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+                window.history.replaceState(null, "", "/"); // drop ?from= so we start fresh
                 setStage("upload"); setPayload(null); setDownloadUrl(null);
               }}
               className="w-full rounded-lg bg-sky-500 hover:bg-sky-600 px-4 py-2 text-sm font-semibold text-white transition-colors"

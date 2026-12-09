@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { listPos, poPdfUrl, PoSummary } from "../../lib/api";
+import { PosTableSkeleton } from "../../components/Skeleton";
 
 function formatSavedAt(iso: string) {
   const d = new Date(iso);
@@ -48,7 +49,7 @@ export default function AllPos() {
       </div>
 
       {error && <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">⚠ {error}</p>}
-      {!error && pos === null && <p className="text-sm text-gray-500">Loading…</p>}
+      {!error && pos === null && <PosTableSkeleton />}
       {pos && filtered.length === 0 && (
         <p className="rounded-xl border border-gray-200 bg-white px-4 py-10 text-center text-sm text-gray-500">
           {pos.length === 0 ? "No POs saved yet. Generate a final PO and it will appear here." : "No POs match your search."}
