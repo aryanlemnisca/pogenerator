@@ -20,13 +20,16 @@ services:
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:3000}
       - PORT=8000
     volumes:
+      # Only runtime state (po_counter.txt) lives here. Don't put template
+      # files in /app/data: a named volume keeps its first copy and would
+      # hide updated files from new images.
       - po_data:/app/data
     restart: unless-stopped
 
   frontend:
+    # NEXT_PUBLIC_API_URL is baked in at build time (see frontend/Dockerfile);
+    # the default "" makes the browser call /api/* on the same origin.
     build: ./frontend
-    environment:
-      - NEXT_PUBLIC_API_URL=
     restart: unless-stopped
 
 volumes:

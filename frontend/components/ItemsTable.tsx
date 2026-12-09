@@ -34,7 +34,7 @@ export default function ItemsTable({ items, onChange }: Props) {
     const next = [...items];
     next[idx] = {
       ...next[idx],
-      [field]: { value: value === "" ? null : parseFloat(value), was_found: true },
+      [field]: { value: value === "" || Number.isNaN(parseFloat(value)) ? null : parseFloat(value), was_found: true },
     };
     onChange(next);
   }
@@ -46,7 +46,7 @@ export default function ItemsTable({ items, onChange }: Props) {
       <table className="min-w-full text-sm border-collapse">
         <thead>
           <tr className="bg-gray-100 text-gray-600 text-xs">
-            {["#", "Catalog #", "Brand", "Description", "Qty", "Rate", "Dis %", "GST %", "Dis Rate", "Amt inc GST"].map((h) => (
+            {["#", "Catalog #", "Brand", "Description", "Qty", "Rate", "Dis %", "GST %", "Taxable", "Amt inc GST"].map((h) => (
               <th key={h} className="border border-gray-200 px-2 py-1 text-left whitespace-nowrap">{h}</th>
             ))}
           </tr>
@@ -64,7 +64,7 @@ export default function ItemsTable({ items, onChange }: Props) {
                   onChange={(e) => updateStr(idx, "brand", e.target.value)} />
               </td>
               <td className="border border-gray-200 p-0">
-                <input className={`w-64 ${cellCls(item.description.was_found)}`} value={item.description.value}
+                <textarea rows={2} className={`w-72 align-top resize-y ${cellCls(item.description.was_found)}`} value={item.description.value}
                   onChange={(e) => updateStr(idx, "description", e.target.value)} />
               </td>
               <td className="border border-gray-200 p-0">

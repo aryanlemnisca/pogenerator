@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ po_number }} — Purchase Order</title>
+<style>
+@page {
+  size: A4;
+  margin: 27mm 18mm 38mm 22mm;
+  @top-left {
+    content: element(pageHeader);
+    width: 150mm;
+    vertical-align: bottom;
+    padding-bottom: 2.5mm;
+  }
+  @bottom-center {
+    content: element(pageFooter);
+    vertical-align: top;
+    padding-top: 15mm;
+  }
+}
+
+html { font-family: "Carlito", "Calibri", "Liberation Sans", sans-serif; font-size: 9.5pt; color: #222; line-height: 1.35; }
+body { margin: 0; }
+
+/* ---- running header / footer ---- */
+.page-header { position: running(pageHeader); font-size: 26pt; font-weight: 700; color: #111; letter-spacing: -0.2pt; line-height: 1; }
+.page-footer { position: running(pageFooter); text-align: center; color: #111; line-height: 1.25; }
+.page-footer .legal { font-size: 9.5pt; }
+.page-footer .small { font-family: "Liberation Sans", Arial, sans-serif; font-size: 7.5pt; }
+.page-footer .pageno { font-family: "Liberation Sans", Arial, sans-serif; font-size: 6.5pt; color: #777; margin-top: 1.2mm; }
+.page-footer .pageno .count::after { content: "Page " counter(page) " of " counter(pages); }
+
+.page-bg { position: fixed; top: -27mm; left: -22mm; width: 210mm; height: 297mm; z-index: -2; }
+.draft-mark { position: fixed; top: 95mm; left: 0; width: 170mm; text-align: center; transform: rotate(-35deg);
+  font-size: 120pt; font-weight: 700; color: rgba(200, 30, 30, 0.08); letter-spacing: 6pt; z-index: -1; }
+
+/* ---- title ---- */
+.blue { color: #4472C4; }
+.rule-blue { border: 0; border-top: 1.5pt solid #4F81BD; margin: 0 0 3mm 0; width: 82%; }
+.title-row { display: flex; justify-content: space-between; align-items: baseline;
+  border-bottom: 1pt solid #4F81BD; padding: 1mm 0 1.2mm; margin-bottom: 5mm; }
+.title-row h1 { font-size: 15pt; margin: 0; letter-spacing: 0.3pt; }
+.title-row .po-no { font-size: 15pt; font-weight: 700; color: #4472C4; }
+.badge { display: inline-block; font-size: 8pt; font-weight: 700; color: #C00000; border: 1pt solid #C00000;
+  border-radius: 2pt; padding: 0.2mm 1.5mm; margin-right: 2mm; vertical-align: 3pt; letter-spacing: 0.6pt; }
+
+/* ---- generic tables ---- */
+table { border-collapse: collapse; width: 100%; }
+.meta td { border: 0.75pt solid #D6DFEB; padding: 1.6mm 2.2mm; vertical-align: top; font-size: 9pt; }
+.meta td.k { background: #EEF2F8; color: #555; font-size: 7.5pt; font-weight: 700; text-transform: uppercase; width: 17%; white-space: nowrap; letter-spacing: 0.2pt; }
+.meta td.v { background: #F7F9FC; width: 33%; }
+
+.parties { margin-top: 5mm; }
+.parties td { border: 0.75pt solid #D6DFEB; width: 50%; vertical-align: top; padding: 2mm 2.5mm 2.5mm; line-height: 1.45; }
+.label { color: #4472C4; font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3pt; }
+.party-name { font-size: 12pt; font-weight: 700; margin: 0.6mm 0 0.8mm; line-height: 1.2; }
+
+h3.section { color: #4472C4; font-size: 8pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3pt; margin: 5mm 0 1.5mm; }
+
+.items thead { display: table-header-group; }
+.items th { background: #4F81BD; color: #fff; font-size: 7.5pt; font-weight: 700; text-transform: uppercase;
+  padding: 1.4mm 1.8mm; border: 0.75pt solid #4F81BD; text-align: left; letter-spacing: 0.2pt; }
+.items td { border: 0.75pt solid #D6DFEB; padding: 1.6mm 1.8mm; vertical-align: top; font-size: 9pt; }
+.items tr { break-inside: avoid; }
+.items .num { text-align: right; white-space: nowrap; }
+.items .c { text-align: center; }
+.items .sub { color: #666; font-size: 7.5pt; margin-top: 0.6mm; }
+
+.totals-wrap { display: flex; justify-content: flex-end; margin-top: 4mm; break-inside: avoid; }
+.totals { width: 48%; }
+.totals td { padding: 1.2mm 0.5mm; font-size: 9.5pt; }
+.totals td.num { text-align: right; }
+.totals tr.grand td { border-top: 1.5pt solid #333; border-bottom: 1.5pt solid #333; font-size: 12pt; font-weight: 700; padding: 1.6mm 0.5mm; }
+.words { font-style: italic; margin: 2.5mm 0 0; }
+
+.pay { display: flex; gap: 0; margin-top: 1mm; border: 0.75pt solid #D6DFEB; background: #F4F7FB; break-inside: avoid; }
+.pay .card { flex: 1; border-left: 2.2pt solid #4F81BD; padding: 1.8mm 2.5mm 2.2mm; margin-right: 1.5mm; }
+.pay .card:last-child { margin-right: 0; }
+.pay .amt { color: #4472C4; font-size: 13pt; font-weight: 700; line-height: 1.25; margin: 0.6mm 0; }
+.pay .terms { font-size: 8pt; color: #333; }
+
+.signatures { margin-top: 7mm; border-top: 2pt solid #333; padding-top: 1.5mm; display: flex; break-inside: avoid; }
+.signatures > div { flex: 1; padding-left: 1.5mm; }
+.signatures .who { font-weight: 700; }
+.signatures .space { height: 10mm; }
+.signatures .name { font-weight: 700; }
+.signatures .muted { color: #555; font-size: 8.5pt; }
+
+/* ---- annexure ---- */
+.annexure { break-before: page; }
+.annexure h2 { font-size: 13pt; margin: 0 0 1mm; }
+.annexure .lead { font-size: 10.5pt; margin: 3mm 0 3mm; line-height: 1.45; }
+.annexure p { text-align: justify; margin: 0 0 1.6mm; font-size: 8.6pt; line-height: 1.38; }
+.annexure .rev { color: #777; font-size: 7.5pt; margin-top: 4mm; }
+</style>
+</head>
+<body>
+
+<img class="page-bg" src="assets/page.svg" alt="">
+<div class="page-header">{{ company.brand }}</div>
+<div class="page-footer">
+  <div class="legal">{{ company.legal_name }}</div>
+  <div class="small">{{ company.registered_office }}</div>
+  <div class="small">{{ company.footer_contact }}</div>
+  <div class="pageno">{{ po_number }} &nbsp;·&nbsp; <span class="count"></span></div>
+</div>
+{% if is_draft %}<div class="draft-mark">DRAFT</div>{% endif %}
+
+<hr class="rule-blue">
+<div class="title-row">
+  <h1>PURCHASE ORDER</h1>
+  <div>{% if is_draft %}<span class="badge">DRAFT</span>{% endif %}<span class="po-no">{{ po_number }}</span></div>
+</div>
+
+<table class="meta">
+  {% for k1, v1, k2, v2 in meta_rows %}
+  <tr>
+    <td class="k">{{ k1 }}</td><td class="v">{{ v1 or "—" if k1 else "" }}</td>
+    <td class="k">{{ k2 }}</td><td class="v">{{ v2 or "—" if k2 else "" }}</td>
+  </tr>
+  {% endfor %}
+</table>
+
+<table class="parties">
+  <tr>
+    <td>
+      <div class="label">Supplier</div>
+      <div class="party-name">{{ vendor.name }}</div>
+      {% for line in vendor.address_lines %}<div>{{ line }}</div>{% endfor %}
+      {% if vendor.gst %}<div>GSTIN: {{ vendor.gst }}</div>{% endif %}
+      {% if vendor.cin %}<div>CIN: {{ vendor.cin }}</div>{% endif %}
+      {% if vendor.contact %}<div>{{ vendor.contact }}</div>{% endif %}
+    </td>
+    <td>
+      <div class="label">Deliver to / Bill to</div>
+      <div class="party-name">{{ company.deliver_to.name }}</div>
+      {% for line in company.deliver_to.lines %}<div>{{ line }}</div>{% endfor %}
+    </td>
+  </tr>
+</table>
+
+<h3 class="section">Line item{{ "s" if lines|length > 1 }}</h3>
+<table class="items">
+  <thead>
+    <tr>
+      <th class="c" style="width:5%">#</th>
+      <th>Description</th>
+      <th class="num" style="width:6%">Qty</th>
+      <th class="num" style="width:10%">Rate</th>
+      {% if show_discount %}<th class="num" style="width:6%">Disc.</th>{% endif %}
+      <th class="num" style="width:12%">Taxable (INR)</th>
+      <th class="num" style="width:6%">GST</th>
+      <th class="num" style="width:13%">Amount incl. GST</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for l in lines %}
+    <tr>
+      <td class="c">{{ l.n }}</td>
+      <td>
+        {{ l.description }}
+        {% if l.catalog_number or l.brand %}
+        <div class="sub">{% if l.catalog_number %}Cat. # {{ l.catalog_number }}{% endif %}{% if l.catalog_number and l.brand %} &nbsp;·&nbsp; {% endif %}{% if l.brand %}{{ l.brand }}{% endif %}</div>
+        {% endif %}
+      </td>
+      <td class="num">{{ l.qty }}</td>
+      <td class="num">{{ l.rate }}</td>
+      {% if show_discount %}<td class="num">{{ l.discount }}</td>{% endif %}
+      <td class="num">{{ l.taxable }}</td>
+      <td class="num">{{ l.gst }}</td>
+      <td class="num">{{ l.amount }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<div class="totals-wrap">
+  <table class="totals">
+    <tr><td>Taxable value</td><td class="num">{{ taxable_total }}</td></tr>
+    {% for g in gst_rows %}<tr><td>{{ g.label }}</td><td class="num">{{ g.amount }}</td></tr>{% endfor %}
+    <tr class="grand"><td>Total</td><td class="num">₹ {{ grand_total }}</td></tr>
+  </table>
+</div>
+<p class="words">Amount in words: {{ amount_words }}, inclusive of GST.</p>
+
+{% if milestones %}
+<h3 class="section">Payment terms</h3>
+<div class="pay">
+  {% for m in milestones %}
+  <div class="card">
+    {% if m.label %}<div class="label">{{ m.label }}</div>{% endif %}
+    {% if m.amount %}<div class="amt">{{ m.amount }}</div>{% endif %}
+    {% if m.terms %}<div class="terms">{{ m.terms }}</div>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="signatures">
+  <div>
+    <div class="who">Prepared by</div>
+    <div class="space"></div>
+    <div class="name">{{ prepared_by }}</div>
+    {% if prepared_by_title %}<div class="muted">{{ prepared_by_title }}</div>{% endif %}
+  </div>
+  <div>
+    <div class="who">Authorised signatory</div>
+    <div class="space"></div>
+    <div class="name">{{ authorized_signature }}</div>
+    {% if authorized_signatory_title %}<div class="muted">{{ authorized_signatory_title }}</div>{% endif %}
+    <div class="muted">{{ company.deliver_to.name }}</div>
+  </div>
+</div>
+
+<section class="annexure">
+  <h2>Annexure — PO terms and conditions</h2>
+  <hr class="rule-blue" style="width:100%">
+  <p class="lead">The terms and conditions in this annexure apply to this purchase order. Invoices must accompany all supplies or services.</p>
+  {% include "annexure.html" %}
+  <div class="rev">Rev 1.0</div>
+</section>
+
+</body>
+</html>

@@ -9,6 +9,7 @@ from google.genai import types
 from pydantic import BaseModel
 
 from po_counter import peek_next_po_number
+from po_pdf import clean, clean_contact
 from schemas import (
     FlaggableFloat,
     FlaggableStr,
@@ -26,10 +27,12 @@ Extract the following:
    - name (company name)
    - address_lines (2-3 lines of postal address, excluding country/PIN if separate)
    - gst (the GSTIN — a 15-character alphanumeric code)
-   - contact_line (combine telephone, mobile, and email into one line, formatted as "Telephone: <tel>; M: <mob>; <email>")
+   - cin (the vendor's Corporate Identification Number, 21 characters, if printed; otherwise null)
+   - contact_line (combine telephone, mobile, and email into one line, formatted as "Telephone: <tel>; M: <mob>; <email>". Leave out any part that is not on the quotation — never write "null", "None" or "N/A" inside this string)
 
 2. **Quote metadata:**
    - ref_number (the vendor's quotation/order number, e.g., "2603122" or "BN/26-27/SO-613")
+   - quote_date (the date printed on the quotation, formatted like "18 Nov 2026"; null if not stated)
    - delivery_period_days (if the quote states a delivery time like "2 weeks", "10 days", convert to days; null if not stated)
    - delivery_date (if the quote states an explicit date, use it as a string; null if not stated)
 
@@ -64,20 +67,23 @@ class GeminiVendor(BaseModel):
     name: Optional[str] = None
     address_lines: Optional[list[str]] = None
     gst: Optional[str] = None
+    cin: Optional[str] = None
     contact_line: Optional[str] = None
 
 
 class GeminiExtractionResult(BaseModel):
     vendor: Optional[GeminiVendor] = None
     ref_number: Optional[str] = None
+    quote_date: Optional[str] = None
     delivery_period_days: Optional[int] = None
     delivery_date: Optional[str] = None
     items: Optional[list[GeminiLineItem]] = None
 
 
 def _flag(value: str | None) -> FlaggableStr:
+    value = clean(value)
     if value:
-        return FlaggableStr(value=value.strip(), was_found=True)
+        return FlaggableStr(value=value, was_found=True)
     return FlaggableStr(value="", was_found=False)
 
 
@@ -127,7 +133,8 @@ async def extract_from_pdf(pdf_bytes: bytes) -> POPayload:
         name=_flag(v.name),
         address_lines=address_lines,
         gst=_flag(v.gst),
-        contact_line=_flag(v.contact_line),
+        cin=_flag(v.cin),
+        contact_line=_flag(clean_contact(v.contact_line)),
     )
 
     meta = POMeta(
@@ -136,7 +143,10 @@ async def extract_from_pdf(pdf_bytes: bytes) -> POPayload:
         payment_terms=FlaggableStr(value="30 days", was_found=False),
         delivery_date=delivery_date,
         ref_number=_flag(extracted.ref_number),
+        quote_date=_flag(extracted.quote_date),
         place_of_supply=FlaggableStr(value="Karnataka", was_found=False),
+        po_type=FlaggableStr(value="Goods", was_found=False),
+        dispatch_instructions=FlaggableStr(value="To the deliver-to address", was_found=False),
     )
 
     items = []

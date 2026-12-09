@@ -1,7 +1,7 @@
 # backend/main.py
 import io
 import os
-import tempfile
+import re
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -13,7 +13,7 @@ from fastapi.responses import StreamingResponse
 
 from gemini_extract import extract_from_pdf
 from po_counter import consume_next_po_number, peek_next_po_number
-from po_generator import generate_po
+from po_pdf import generate_po_pdf
 from schemas import POPayload
 
 app = FastAPI(title="PO Generator API")
@@ -24,6 +24,7 @@ app.add_middleware(
     allow_origins=_origins,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition", "X-PO-Number"],
 )
 
 
@@ -61,24 +62,21 @@ def generate(payload: POPayload):
     if errors:
         raise HTTPException(status_code=422, detail="; ".join(errors))
 
-    po_number = consume_next_po_number()
+    # Drafts preview the next number without using it up; only a final PO
+    # consumes it from the counter.
+    po_number = peek_next_po_number() if payload.is_draft else consume_next_po_number()
     payload.meta.po_number.value = po_number
 
-    vendor_slug = (
-        payload.vendor.name.value.lower()
-        .replace(" ", "_")
-        .replace(".", "")
-        .replace(",", "")[:30]
-    )
-    filename = f"{po_number}_{vendor_slug}.xlsx"
+    vendor_slug = re.sub(r"[^a-z0-9]+", "_", payload.vendor.name.value.lower()).strip("_")[:30]
+    filename = f"{po_number}_{vendor_slug or 'vendor'}{'_DRAFT' if payload.is_draft else ''}.pdf"
 
-    with tempfile.TemporaryDirectory() as tmpdir:
-        out_path = Path(tmpdir) / filename
-        generate_po(payload, out_path)
-        xlsx_bytes = out_path.read_bytes()
+    pdf_bytes = generate_po_pdf(payload)
 
     return StreamingResponse(
-        io.BytesIO(xlsx_bytes),
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f"attachment; filename={filename}"},
+        io.BytesIO(pdf_bytes),
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-PO-Number": po_number,
+        },
     )

@@ -1,27 +1,42 @@
 "use client";
 import { useState } from "react";
-import { POPayload } from "../lib/types";
+import { PaymentMilestone, POPayload } from "../lib/types";
+import type { GeneratedPo } from "../lib/api";
 import FieldWithFlag from "./FieldWithFlag";
 import ItemsTable from "./ItemsTable";
 
 interface Props {
   initialPayload: POPayload;
-  onGenerated: (blob: Blob, filename: string) => void;
+  onGenerated: (result: GeneratedPo) => void;
   onBack: () => void;
 }
 
 const META_KEYS = [
-  "po_number", "date", "payment_terms", "delivery_date", "ref_number", "place_of_supply",
+  "po_number", "date", "po_type", "ref_number", "quote_date", "delivery_date",
+  "place_of_supply", "dispatch_instructions", "payment_terms",
 ] as const;
 
-const META_LABELS: Record<typeof META_KEYS[number], string> = {
+// Shown in the form but never flagged: most POs leave these blank.
+const OPTIONAL_META_KEYS = ["inco_terms", "po_revision"] as const;
+
+type MetaKey = typeof META_KEYS[number] | typeof OPTIONAL_META_KEYS[number];
+
+const META_LABELS: Record<MetaKey, string> = {
   po_number: "PO Number",
   date: "Date",
-  payment_terms: "Payment Terms",
-  delivery_date: "Delivery Date",
-  ref_number: "Ref #",
+  po_type: "PO Type",
+  ref_number: "Quotation Ref #",
+  quote_date: "Quotation Date",
+  delivery_date: "Delivery",
   place_of_supply: "Place of Supply",
+  dispatch_instructions: "Dispatch",
+  payment_terms: "Payment Terms",
+  inco_terms: "Inco Terms (optional)",
+  po_revision: "PO Revision (optional)",
 };
+
+const inputCls =
+  "w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-sky-400";
 
 function Spinner() {
   return (
@@ -37,14 +52,14 @@ export default function ReviewForm({ initialPayload, onGenerated, onBack }: Prop
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function setMeta(key: typeof META_KEYS[number], value: string, wasFound: boolean) {
+  function setMeta(key: MetaKey, value: string, wasFound: boolean) {
     setPayload((prev) => ({
       ...prev,
       meta: { ...prev.meta, [key]: { value, was_found: wasFound } },
     }));
   }
 
-  function setVendorField(key: "name" | "gst" | "contact_line", value: string) {
+  function setVendorField(key: "name" | "gst" | "contact_line" | "cin", value: string) {
     setPayload((prev) => ({
       ...prev,
       vendor: { ...prev.vendor, [key]: { value, was_found: true } },
@@ -59,15 +74,34 @@ export default function ReviewForm({ initialPayload, onGenerated, onBack }: Prop
     });
   }
 
+  function setMilestone(idx: number, key: keyof PaymentMilestone, value: string) {
+    setPayload((prev) => {
+      const next = [...prev.payment_milestones];
+      next[idx] = { ...next[idx], [key]: value };
+      return { ...prev, payment_milestones: next };
+    });
+  }
+
+  function addMilestone() {
+    setPayload((prev) => ({
+      ...prev,
+      payment_milestones: [...prev.payment_milestones, { label: "", amount: "", terms: "" }],
+    }));
+  }
+
+  function removeMilestone(idx: number) {
+    setPayload((prev) => ({
+      ...prev,
+      payment_milestones: prev.payment_milestones.filter((_, i) => i !== idx),
+    }));
+  }
+
   async function handleGenerate() {
     setLoading(true);
     setError(null);
     try {
       const { generatePo } = await import("../lib/api");
-      const blob = await generatePo(payload);
-      const vendorSlug = payload.vendor.name.value
-        .toLowerCase().replace(/\s+/g, "_").replace(/[^a-z0-9_]/g, "").slice(0, 30);
-      onGenerated(blob, `${payload.meta.po_number.value}_${vendorSlug}.xlsx`);
+      onGenerated(await generatePo(payload));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Generation failed. Please try again.");
     } finally {
@@ -125,7 +159,7 @@ export default function ReviewForm({ initialPayload, onGenerated, onBack }: Prop
               ].join(" ")}
             >
               {loading && <Spinner />}
-              {loading ? "Generating…" : "Generate PO"}
+              {loading ? "Generating…" : payload.is_draft ? "Generate Draft" : "Generate PO"}
             </button>
           </div>
         </div>
@@ -143,6 +177,16 @@ export default function ReviewForm({ initialPayload, onGenerated, onBack }: Prop
                 label={META_LABELS[key]}
                 value={m[key].value}
                 wasFound={m[key].was_found}
+                onChange={(val, found) => setMeta(key, val, found)}
+                helpText={key === "po_number" ? "Final number is assigned when the PO is generated" : undefined}
+              />
+            ))}
+            {OPTIONAL_META_KEYS.map((key) => (
+              <FieldWithFlag
+                key={key}
+                label={META_LABELS[key]}
+                value={m[key].value}
+                wasFound={true}
                 onChange={(val, found) => setMeta(key, val, found)}
               />
             ))}
@@ -170,6 +214,12 @@ export default function ReviewForm({ initialPayload, onGenerated, onBack }: Prop
               wasFound={v.contact_line.was_found}
               onChange={(val) => setVendorField("contact_line", val)}
             />
+            <FieldWithFlag
+              label="CIN (optional)"
+              value={v.cin.value}
+              wasFound={true}
+              onChange={(val) => setVendorField("cin", val)}
+            />
           </div>
         </section>
 
@@ -181,27 +231,63 @@ export default function ReviewForm({ initialPayload, onGenerated, onBack }: Prop
           <ItemsTable items={payload.items} onChange={(items) => setPayload((prev) => ({ ...prev, items }))} />
         </section>
 
+        {/* Payment milestones */}
+        <section className="rounded-xl bg-white border border-gray-200 p-5 shadow-sm">
+          <div className="mb-1 flex items-center justify-between">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-400">Payment Milestones</h3>
+            <button onClick={addMilestone} className="text-xs font-medium text-sky-600 hover:text-sky-800">
+              + Add milestone
+            </button>
+          </div>
+          <p className="mb-3 text-xs text-gray-400">
+            Optional. Leave empty and the PO shows a single &quot;Payment terms&quot; card with the value above.
+            For service POs, add e.g. &quot;Advance — 50%&quot; / &quot;₹ 50,000&quot; / &quot;Payable before start&quot;.
+          </p>
+          {payload.payment_milestones.map((ms, i) => (
+            <div key={i} className="mb-2 grid grid-cols-[1fr_1fr_2fr_auto] gap-2">
+              <input className={inputCls} placeholder="Label, e.g. Advance — 50%" value={ms.label}
+                onChange={(e) => setMilestone(i, "label", e.target.value)} />
+              <input className={inputCls} placeholder="Amount, e.g. ₹ 50,000" value={ms.amount}
+                onChange={(e) => setMilestone(i, "amount", e.target.value)} />
+              <input className={inputCls} placeholder="Terms, e.g. Due within 15 days of invoice" value={ms.terms}
+                onChange={(e) => setMilestone(i, "terms", e.target.value)} />
+              <button onClick={() => removeMilestone(i)} className="px-2 text-gray-400 hover:text-red-600" aria-label="Remove milestone">
+                ✕
+              </button>
+            </div>
+          ))}
+        </section>
+
         {/* Signatories */}
         <section className="rounded-xl bg-white border border-gray-200 p-5 shadow-sm">
           <h3 className="mb-4 text-xs font-semibold uppercase tracking-wider text-gray-400">Signatories</h3>
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-1">
               <label className="text-xs font-medium text-gray-600">Prepared By</label>
-              <input
-                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-sky-400"
-                value={payload.prepared_by}
-                onChange={(e) => setPayload((prev) => ({ ...prev, prepared_by: e.target.value }))}
-              />
+              <input className={inputCls} value={payload.prepared_by}
+                onChange={(e) => setPayload((prev) => ({ ...prev, prepared_by: e.target.value }))} />
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-gray-600">Authorized Signature</label>
-              <input
-                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-sky-400"
-                value={payload.authorized_signature}
-                onChange={(e) => setPayload((prev) => ({ ...prev, authorized_signature: e.target.value }))}
-              />
+              <label className="text-xs font-medium text-gray-600">Authorised Signatory</label>
+              <input className={inputCls} value={payload.authorized_signature}
+                onChange={(e) => setPayload((prev) => ({ ...prev, authorized_signature: e.target.value }))} />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-gray-600">Prepared By — Title (optional)</label>
+              <input className={inputCls} value={payload.prepared_by_title}
+                onChange={(e) => setPayload((prev) => ({ ...prev, prepared_by_title: e.target.value }))} />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-gray-600">Signatory — Title (optional)</label>
+              <input className={inputCls} value={payload.authorized_signatory_title}
+                onChange={(e) => setPayload((prev) => ({ ...prev, authorized_signatory_title: e.target.value }))} />
             </div>
           </div>
+          <label className="mt-4 flex items-center gap-2 text-sm text-gray-700">
+            <input type="checkbox" className="h-4 w-4 accent-sky-500" checked={payload.is_draft}
+              onChange={(e) => setPayload((prev) => ({ ...prev, is_draft: e.target.checked }))} />
+            Draft — adds a DRAFT badge and watermark, and does not use up the PO number
+          </label>
         </section>
 
         {/* Error */}
@@ -224,7 +310,7 @@ export default function ReviewForm({ initialPayload, onGenerated, onBack }: Prop
             ].join(" ")}
           >
             {loading && <Spinner />}
-            {loading ? "Generating…" : "Generate PO"}
+            {loading ? "Generating…" : payload.is_draft ? "Generate Draft" : "Generate PO"}
           </button>
         </div>
       </div>

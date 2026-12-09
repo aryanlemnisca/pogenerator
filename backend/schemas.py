@@ -1,5 +1,4 @@
-# backend/schemas.py
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class FlaggableStr(BaseModel):
@@ -32,6 +31,7 @@ class VendorBlock(BaseModel):
     address_lines: list[FlaggableStr]
     gst: FlaggableStr
     contact_line: FlaggableStr
+    cin: FlaggableStr = FlaggableStr()
 
 
 class POMeta(BaseModel):
@@ -41,15 +41,27 @@ class POMeta(BaseModel):
     delivery_date: FlaggableStr
     ref_number: FlaggableStr
     place_of_supply: FlaggableStr
+    quote_date: FlaggableStr = FlaggableStr()
     po_revision: FlaggableStr = FlaggableStr()
     po_type: FlaggableStr = FlaggableStr()
     inco_terms: FlaggableStr = FlaggableStr()
     dispatch_instructions: FlaggableStr = FlaggableStr()
 
 
+class PaymentMilestone(BaseModel):
+    """One card in the PAYMENT TERMS block, e.g. 'Advance — 50%' / '₹50,000' / 'Payable before start'."""
+    label: str = ""
+    amount: str = ""
+    terms: str = ""
+
+
 class POPayload(BaseModel):
     meta: POMeta
     vendor: VendorBlock
     items: list[LineItem]
+    payment_milestones: list[PaymentMilestone] = Field(default_factory=list)
     prepared_by: str = "Leelakrishna"
+    prepared_by_title: str = ""
     authorized_signature: str = "Shilpa Nargund"
+    authorized_signatory_title: str = ""
+    is_draft: bool = False
